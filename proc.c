@@ -2,8 +2,6 @@
  * proc.c - η διεργασία του χρήστη (P1 ή P2).
  *
  * Χρήση: ./proc 1   ή   ./proc 2
- *
- * Βήμα 1: μόνο έλεγχος της παραμέτρου.
  */
 #include <pthread.h>
 #include <signal.h>
@@ -58,11 +56,9 @@ static void sender(struct shared *shm, int id)
             /* Η γραμμή δεν χώρεσε: κράτα τους πρώτους MAX_TEXT χαρακτήρες
              * και πέτα τους υπόλοιπους μέχρι το τέλος της γραμμής. */
             int c;
-            while ((c = getchar()) != '\n' && c != EOF)
-                ;
+            while ((c = getchar()) != '\n' && c != EOF);//Διαβάζει όσους χαρακτήρες έμειναν εκτός fgets για να μην τους ξαναδιαβάσει
             line[MAX_TEXT] = '\0';
-            printf("P%d: line too long, truncated to %d characters\n",
-                   id, MAX_TEXT);
+            printf("P%d: line too long, truncated to %d characters\n", id, MAX_TEXT);
         }
 
         if (strcmp(line, "TERM") == 0)
@@ -82,16 +78,15 @@ static void sender(struct shared *shm, int id)
         }
 
         if (reply == MSG_NACK)
-            printf("P%d: message \"%s\" was NOT delivered "
-                   "(%d attempts failed)\n", id, m.text, shm->n);
+            printf("P%d: message \"%s\" was NOT delivered (%d attempts failed)\n", id, m.text, shm->n);
     }
 
     /* Όπως κι αν τελείωσε η είσοδος (TERM, Ctrl+D, Ctrl+C), στέλνουμε
      * TERM, ώστε να τερματίσουν και όλες οι υπόλοιπες διεργασίες. */
     if (interrupted)
-        printf("\nP%d: Ctrl+C, sending TERM\n", id);
+        printf("\nP%d: Ctrl+C,terminating\n", id);
     else if (feof(stdin))
-        printf("P%d: end of input, sending TERM\n", id);
+        printf("P%d: Ctrl+D,terminating\n", id);
     m.type = MSG_TERM;
     snprintf(m.text, sizeof(m.text), "TERM");
     send_msg(out, &m);
@@ -103,7 +98,6 @@ static void receiver(struct shared *shm, int id)
     struct mailbox *in = &shm->box[BOX_ENC_TO_P(id)];
     struct message m;
 
-    printf("P%d: waiting for messages...\n", id);
     do {
         recv_msg(in, &m);
                 if (m.type == MSG_DATA) {
@@ -116,7 +110,6 @@ static void receiver(struct shared *shm, int id)
         }
     } while (m.type != MSG_TERM);
 
-    printf("P%d: got TERM, exiting\n", id);
 }
 
 /* Τα ορίσματα του thread λήψης. */
@@ -139,57 +132,57 @@ static void *receiver_thread(void *arg)
 
 int main(int argc, char *argv[])
 {
-    if (argc != 2 ||
-        (strcmp(argv[1], "1") != 0 && strcmp(argv[1], "2") != 0)) {
+    if (argc != 2 || (strcmp(argv[1], "1") != 0 && strcmp(argv[1], "2") != 0)) {
         fprintf(stderr, "Usage: %s <1|2>\n", argv[0]);
         return EXIT_FAILURE;
     }
-    int id = argv[1][0] - '0';     /* '1' -> 1, '2' -> 2 */
+    int id = argv[1][0] - '0';     //* '0' = 48 , 1 = '1' - '0' = 49 - 48 
 
-        struct shared *shm = shm_attach();
+    struct shared *shm = shm_attach();
 
+       /* ---------- 1. Έλεγχος: τρέχει ήδη άλλος P με τον ίδιο αριθμό; ---------- */
     if (shm->attached[id]) {
         fprintf(stderr, "proc: P%d is already running\n", id);
         shm_detach(shm);
         return EXIT_FAILURE;
     }
     shm->attached[id] = 1;
-    printf("proc: I am P%d (p = %g, n = %d)\n", id, shm->p, shm->n);
 
-    /* Ctrl+C: αντί να "σκοτώσει" τον proc, καλεί τον on_sigint.
-     * sa_flags = 0 (χωρίς SA_RESTART): το fgets / sem_wait που κοιμάται
-     * ΔΙΑΚΟΠΤΕΤΑΙ, ώστε ο sender να δει αμέσως τη σημαία. */
-    struct sigaction sa;
-    sa.sa_handler = on_sigint;
-    sigemptyset(&sa.sa_mask);
-    sa.sa_flags = 0;
-    if (sigaction(SIGINT, &sa, NULL) < 0)
-        die("sigaction");
-        /* Ο semaphore των απαντήσεων: pshared = 0 (μόνο ανάμεσα σε threads
-     * αυτής της διεργασίας), αρχικά 0 (καμία απάντηση). */
-    if (sem_init(&reply_sem, 0, 0) < 0)
-        die("sem_init");
+    /* ---------- 2. Ctrl+C: να μη σκοτώνει τον proc, αλλά να καλεί τον on_sigint ---------- */
+    struct sigaction sa;                              /* "φόρμα" ρυθμίσεων για ένα σήμα */
+    sa.sa_handler = on_sigint;                        /* η συνάρτηση που θα καλείται με το Ctrl+C */
+    sigemptyset(&sa.sa_mask);                         /* κανένα επιπλέον σήμα δεν μπλοκάρεται όσο τρέχει ο χειριστής */
+    sa.sa_flags = 0;                                  /* ΧΩΡΙΣ SA_RESTART: η fgets / sem_wait που κοιμάται διακόπτεται */
+    if (sigaction(SIGINT, &sa, NULL) < 0)             /* εφάρμοσε τη ρύθμιση για το SIGINT (Ctrl+C) */
+        die("sigaction");                             /* αν απέτυχε: τύπωσε την αιτία και τερμάτισε */
 
-        /* Thread 2: λήψη. Το SIGINT μπλοκάρεται ΠΡΙΝ δημιουργηθεί (το νέο
-     * thread κληρονομεί τη "μάσκα"), ώστε το Ctrl+C να πηγαίνει πάντα
-     * στο αρχικό thread (sender) και να διακόπτει το fgets του. */
-    sigset_t set;
-    sigemptyset(&set);
-    sigaddset(&set, SIGINT);
-    if ((errno = pthread_sigmask(SIG_BLOCK, &set, NULL)) != 0)
-        die("pthread_sigmask");
+    /* ---------- 3. Semaphore για τα ACK / NACK (sender <-> receiver) ---------- */
+    if (sem_init(&reply_sem, 0, 0) < 0)               /* pshared = 0: μόνο για threads αυτής της διεργασίας,
+                                                         αρχική τιμή 0: καμία απάντηση ακόμη */
+        die("sem_init");                              /* αν απέτυχε: τέλος */
 
-    struct proc_args args = { shm, id };
-    pthread_t tid;
-    if ((errno = pthread_create(&tid, NULL, receiver_thread, &args)) != 0)
-        die("pthread_create");
+    /* ---------- 4. Thread λήψης, με το Ctrl+C μπλοκαρισμένο σε αυτό ---------- */
+    sigset_t set;                                     /* ένα σύνολο σημάτων */
+    sigemptyset(&set);                                /* άδειασέ το */
+    sigaddset(&set, SIGINT);                          /* βάλε μέσα μόνο το SIGINT */
+    if ((errno = pthread_sigmask(SIG_BLOCK, &set, NULL)) != 0)   /* το αρχικό thread μπλοκάρει ΠΡΟΣΩΡΙΝΑ το SIGINT */
+        die("pthread_sigmask");                       /* οι pthread_* επιστρέφουν τον κωδικό λάθους → τον βάζουμε στο errno */
 
-    if ((errno = pthread_sigmask(SIG_UNBLOCK, &set, NULL)) != 0)
-        die("pthread_sigmask");
+    struct proc_args args = { shm, id };              /* "πακέτο" ορισμάτων για το νέο thread */
+    pthread_t tid;                                    /* εδώ γράφεται το αναγνωριστικό του νέου thread */
+    if ((errno = pthread_create(&tid, NULL, receiver_thread, &args)) != 0)  /* ΝΕΟ thread: receiver_thread(&args).
+                                                         Κληρονομεί τη μάσκα → γεννιέται με το SIGINT μπλοκαρισμένο */
+        die("pthread_create");                        /* αν απέτυχε: τέλος */
 
-    /* Thread 1 (το αρχικό): αποστολή. Επιστρέφει όταν ο χρήστης γράψει TERM. */
-    sender(shm, id);
+    if ((errno = pthread_sigmask(SIG_UNBLOCK, &set, NULL)) != 0) /* το αρχικό thread ξαναδέχεται SIGINT
+                                                         → το Ctrl+C πηγαίνει ΠΑΝΤΑ στον sender */
+        die("pthread_sigmask");                       /* αν απέτυχε: τέλος */
 
-    shm_detach(shm);
-    return 0;
+    /* ---------- 5. Αρχικό thread: αποστολή ---------- */
+    sender(shm, id);                                  /* διαβάζει, στέλνει, περιμένει ACK/NACK, ξαναστέλνει.
+                                                         Επιστρέφει αφού στείλει TERM (TERM, Ctrl+D ή Ctrl+C) */
+
+    /* ---------- 6. Τέλος ---------- */
+    shm_detach(shm);                                  /* αποσύνδεση από την κοινή μνήμη (την καταστρέφει ο start) */
+    return 0;                                         /* = exit(0): τέλος ΟΛΗΣ της διεργασίας, μαζί και του receiver */
 }

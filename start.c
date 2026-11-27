@@ -4,9 +4,6 @@
  * Χρήση: ./start -p <πιθανότητα> -n <προσπάθειες>
  *   p : πραγματικός αριθμός στο [0, 1]
  *   n : θετικός ακέραιος (>= 1)
- *
- * Βήμα 1: μόνο έλεγχος παραμέτρων. Αν κάτι είναι λάθος, τυπώνουμε
- * μήνυμα χρήσης και τερματίζουμε ΠΡΙΝ δημιουργηθεί οποιαδήποτε δομή IPC.
  */
 #include <limits.h>
 #include <math.h>
@@ -59,9 +56,7 @@ static int parse_double(const char *s, double *out)
     char *end;
 
     errno = 0;
-    double v = strtod(s, &end);//Γιατί όχι απλώς atof(s): η atof δεν έχει τρόπο να αναφέρει λάθος.
-    // Η atof("abc") επιστρέφει 0.0, και το ./start -p abc -n 3 θα έτρεχε σαν να έγραψες -p 0.
-    // Αυτό θα ήταν bug.
+    double v = strtod(s, &end);//strtod για να βρίσκω τυχόν λάθη όπως γράμματα αντί για αριθμό.
     if (errno != 0 || end == s || *end != '\0' || !isfinite(v))
         return -1;
     *out = v;
@@ -116,8 +111,7 @@ int main(int argc, char *argv[])
 
     shm->verbose = !quiet;
 
-    printf("start: shared memory %s created (%zu bytes), p = %g, n = %d\n",
-           SHM_NAME, sizeof(struct shared), shm->p, shm->n);
+    printf("Shared memory created, p = %g, n = %d\n", shm->p, shm->n);
             /* Πριν το fork: άδειασε ό,τι έχει μείνει στον buffer του printf,
      * αλλιώς μπορεί να τυπωθεί μία φορά από κάθε παιδί. */
     fflush(stdout);
@@ -132,20 +126,17 @@ int main(int argc, char *argv[])
      * Μπαίνει ΜΕΤΑ τα fork, για να μην το κληρονομήσουν τα παιδιά. */
     signal(SIGINT, SIG_IGN);
 
-    printf("start: ENC1, ENC2, CHAN started. Run ./proc 2 and ./proc 1 "
-           "in other terminals.\n");
-
     /* Περίμενε να τερματίσουν και τα 3 παιδιά. */
     for (int i = 0; i < 3; i++)
         while (wait(NULL) < 0)
             if (errno != EINTR)
                 die("wait");
 
-    printf("start: all children finished.\n");
+    printf("\nAll children finished\n");
 
 
     shm_destroy(shm);
-    printf("start: shared memory removed.\n");
+    printf("\nShared memory removed\n");
 
     return 0;
 }
