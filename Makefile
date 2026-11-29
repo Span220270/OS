@@ -19,10 +19,7 @@ proc: proc.o ipc.o
 run: start
 	./start -p $(P) -n $(N)
 
-test: all
-	./tests.sh
-
 clean:
 	rm -f *.o start proc
 
-.PHONY: all clean run test
+.PHONY: all clean run
