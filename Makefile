@@ -2,7 +2,6 @@ CC      = gcc
 CFLAGS  = -Wall -Wextra -std=gnu11 -g
 LDLIBS  = -pthread -lrt -lm
 
-# Προεπιλεγμένες τιμές για το "make run" (αλλάζουν με: make run P=0.5 N=3)
 P ?= 0.1
 N ?= 5
 
