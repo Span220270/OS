@@ -18,19 +18,19 @@
 #define MAX_TEXT 256
 #define CHECKSUM_LEN 8
 enum msg_type {
-    MSG_DATA,       /* κείμενο του χρήστη                    */
-    MSG_ACK,        /* "το έλαβα σωστά"                      */
-    MSG_NACK,       /* "το έλαβα χαλασμένο, ξαναστείλ' το"   */
-    MSG_TERM        /* "τερματίζουμε όλοι"                   */
+    MSG_DATA,//Κείμενο
+    MSG_ACK,//Σωστά
+    MSG_NACK,//Λάθος
+    MSG_TERM
 };
 struct message {
-    int  type;                                  /* ένα από τα enum msg_type */
-    char text[MAX_TEXT + CHECKSUM_LEN + 1];     /* κείμενο + checksum + '\0' */
+    int  type;
+    char text[MAX_TEXT + CHECKSUM_LEN + 1];
 };
 struct mailbox {
-    sem_t empty;            /* 1 = άδειο, μπορεί να γράψει ο αποστολέας   */
-    sem_t full;             /* 1 = έχει μήνυμα, μπορεί να διαβάσει ο παραλήπτης */
-    struct message msg;     /* η μία θέση                                  */
+    sem_t empty;//1 = άδειο μπορεί να γράψει ο αποστολέας
+    sem_t full;//1 = έχει μήνυμα, μπορεί να διαβάσει ο παραλήπτης
+    struct message msg;
 };
 
 #define NUM_BOXES 8
@@ -40,11 +40,11 @@ struct mailbox {
 #define BOX_CHAN_TO_ENC(id) (((id) - 1) * 4 + 3)
 
 struct shared {
-    double p;                           /* πιθανότητα αλλοίωσης (για τον CHAN) */
-    int    n;                           /* μέγιστες αποστολές (για τους P1/P2)  */
-    int    attached[3];                 /* attached[id] = 1: ο Pid τρέχει       */
-    int    verbose;                 /* 1: οι ENC/CHAN τυπώνουν ίχνος       */
-    struct mailbox box[NUM_BOXES];      /* τα 8 γραμματοκιβώτια                 */
+    double p;
+    int    n;
+    int    attached[3];
+    int    verbose;
+    struct mailbox box[NUM_BOXES];
 };
 
 #endif
