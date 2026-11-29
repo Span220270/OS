@@ -1,19 +1,8 @@
-#!/bin/bash
-#
-# tests.sh - αυτόματες δοκιμές της εργασίας.
-#
-# Χρήση:  ./tests.sh        (ή: make test)
-#
-# Κάθε δοκιμή ξεκινά start, proc 1, proc 2 στο παρασκήνιο. Οι proc παίρνουν
-# την "πληκτρολόγηση" από ονομασμένους σωλήνες (FIFO), ώστε το script να
-# γράφει γραμμές σε αυτούς σαν να ήταν ο χρήστης. Στο τέλος ελέγχει την
-# έξοδο κάθε προγράμματος και ότι δεν έμειναν διεργασίες ή κοινή μνήμη.
-
 cd "$(dirname "$0")" || exit 1
 make -s || exit 1
 
 TMP=$(mktemp -d)
-SHM=/dev/shm/k22_cw1
+SHM=/dev/shm/OS1
 PASS=0
 FAIL=0
 START_PID= P1_PID= P2_PID=
@@ -26,7 +15,7 @@ cleanup_all() {
 }
 trap 'cleanup_all; rm -rf "$TMP"' EXIT
 
-check() {               # check "περιγραφή" εντολή...
+check() {
     local what=$1; shift
     if "$@"; then
         echo "  [PASS] $what"; PASS=$((PASS + 1))
@@ -35,10 +24,10 @@ check() {               # check "περιγραφή" εντολή...
     fi
 }
 
-has() { grep -q -- "$2" "$TMP/$1.out"; }        # has <αρχείο> <κείμενο>
-count() { grep -c -- "$2" "$TMP/$1.out"; }      # count <αρχείο> <κείμενο>
+has() { grep -q -- "$2" "$TMP/$1.out"; }
+count() { grep -c -- "$2" "$TMP/$1.out"; }
 
-# setup <p> <n> <ποιοι proc: "1 2", "1", ...>
+
 setup() {
     rm -f "$SHM" "$TMP"/*
     mkfifo "$TMP/in1" "$TMP/in2"
@@ -50,16 +39,13 @@ setup() {
         ./proc "$id" < "$TMP/in$id" > "$TMP/p$id.out" 2>&1 &
         eval "P${id}_PID=\$!"
     done
-    # <> (ανάγνωση+εγγραφή): δεν περιμένει αναγνώστη, ώστε να μην κολλάει
-    # όταν κάποιος proc δεν έχει ξεκινήσει (δοκιμή 6).
     exec 3<>"$TMP/in1" 4<>"$TMP/in2"
     sleep 0.3
 }
 
-say1() { echo "$1" >&3; sleep 0.2; }            # ο χρήστης του P1 γράφει
-say2() { echo "$1" >&4; sleep 0.2; }            # ο χρήστης του P2 γράφει
+say1() { echo "$1" >&3; sleep 0.2; }
+say2() { echo "$1" >&4; sleep 0.2; }
 
-# finish: περιμένει (έως 5s) να τελειώσει ο start, μετά ελέγχει καθαριότητα
 finish() {
     exec 3>&- 4>&-
     for _ in $(seq 50); do
@@ -139,7 +125,7 @@ check "NOT delivered"                   has p1 'NOT delivered (2 attempts failed
 echo "== 7. Ctrl+D στον P1"
 setup 0 3 "1 2"
 say1 "bye"
-exec 3>&-                               # κλείνει η είσοδος του P1 = Ctrl+D
+exec 3>&-
 sleep 0.5
 finish
 check "ο P1 έστειλε TERM"               has p1 "end of input, sending TERM"

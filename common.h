@@ -14,7 +14,7 @@
 #define LOG(shm, ...) \
     do { if ((shm)->verbose) printf(__VA_ARGS__); } while (0)
 
-#define SHM_NAME "/k22_cw1"
+#define SHM_NAME "/OS1"
 #define MAX_TEXT 256
 #define CHECKSUM_LEN 8
 enum msg_type {
